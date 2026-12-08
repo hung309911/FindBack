@@ -1,6 +1,9 @@
 # FindBack v2.0 — Multimodal Lost & Found Platform with Hybrid RAG
 
+[![Live Interactive Demo](https://img.shields.io/badge/Live_Demo-Hybrid_RAG_Playground-00796B?style=for-the-badge&logo=githubpages&logoColor=white)](https://hung309911.github.io/FindBack/)
 [![CI — RAG Evaluation & Tests](https://github.com/hung309911/FindBack/actions/workflows/ci.yml/badge.svg)](https://github.com/hung309911/FindBack/actions/workflows/ci.yml)
+
+> **Try it live right now (no install needed):** **[https://hung309911.github.io/FindBack/](https://hung309911.github.io/FindBack/)** — interactive bilingual Hybrid RAG Playground comparing v2.0 vs. legacy Jaccard v1.4.2, PII redaction, prompt-injection guardrails, benchmark metrics & Android UI showcase.
 
 **FindBack** is an end-to-end Lost & Found platform combining a **Hybrid RAG Engine** (PostgreSQL `pgvector` HNSW + Okapi BM25/FTS + Reciprocal Rank Fusion + Geo-Temporal Reranking + Guardrails), **Gemini Multimodal Vision & Embeddings**, a **Python RAG & Evaluation Microservice**, and a **Kotlin Jetpack Compose Android client**.
 
