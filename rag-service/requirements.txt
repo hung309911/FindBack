@@ -1,0 +1,9 @@
+flask>=3.0.0
+waitress>=3.0.0
+numpy>=1.26.0
+jsonschema>=4.20.0
+python-dotenv>=1.0.0
+# Optional live cloud providers (uncomment when deploying with Gemini API & PostgreSQL pgvector):
+# google-genai>=3.5.0
+# psycopg[binary]>=3.2.0
+# pgvector>=0.3.0

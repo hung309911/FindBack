@@ -1,0 +1,33 @@
+# Android / Gradle
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+*.jks
+*.keystore
+
+# App Secrets & Local Config (use *.example templates instead)
+app/google-services.json
+config/supabase.properties
+config/maps.properties
+.env
+.env.*
+!.env.example
+!rag-service/.env.example
+
+# Python / RAG Service
+rag-service/.venv/
+.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Node / Supabase
+**/node_modules/
+supabase/.temp/
+.DS_Store
+Thumbs.db

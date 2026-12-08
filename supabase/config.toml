@@ -1,0 +1,7 @@
+project_id = "findback"
+[functions.findback]
+verify_jwt = false
+
+[functions.findback-push]
+# Authenticated by a server-only wake-up capability held in Vault.
+verify_jwt = false

@@ -1,0 +1,2 @@
+# Copy to config/maps.properties (gitignored) and fill in your TrackAsia API key.
+TRACKASIA_API_KEY=your-trackasia-api-key
