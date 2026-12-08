@@ -354,7 +354,7 @@ fun FindBackApp(
                     composable("home") {
                         HomeContent(
                             state = state,
-                            isDemo = vm.repository.isDemo,
+                            demo = vm.repository.isDemo,
                             onNavigate = { route ->
                                 if (route.startsWith("create/")) {
                                     form.reset(ItemType.valueOf(route.substringAfter('/')))
@@ -366,10 +366,10 @@ fun FindBackApp(
                                 }
                                 go(route)
                             },
-                            onFavorite = { vm.action { vm.repository.toggleFavorite(it) } },
+                            onSave = { itemId -> vm.action { vm.repository.toggleFavorite(itemId) } },
                             area = area,
-                            onSelectArea = vm::selectArea,
-                            onMessage = vm::message,
+                            onArea = vm::selectArea,
+                            onError = vm::message,
                         )
                     }
                     composable("create/{type}") { CreateReportScreen(vm, form, ::back) { go("location") } }
