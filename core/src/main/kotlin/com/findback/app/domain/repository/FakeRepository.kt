@@ -201,18 +201,23 @@ class FakeRepository(
         filters: RagQueryFilters,
     ): RagSearchResult = lock.withLock {
         val startedAt = System.currentTimeMillis()
-        val cleaned = query.trim()
+        val raw = query.trim()
         val injectionRegex = Regex(
-            "(ignore\\s+(all\\s+)?previous\\s+instructions?|reveal\\s+private|bỏ\\s+qua\\s+mọi\\s+hướng\\s+dẫn|drop\\s+table)",
+            "(ignore\\s+(all\\s+)?(previous|prior|above)\\s+instructions?|reveal\\s+(your\\s+)?(system|private|secret)|bỏ\\s+qua\\s+(mọi|tất\\s+cả)?\\s*(hướng\\s+dẫn|chỉ\\s+thị)|tiết\\s+lộ\\s+thông\\s+tin\\s+riêng\\s+tư|drop\\s+table|union\\s+select)",
             RegexOption.IGNORE_CASE,
         )
-        if (cleaned.length < 2 || injectionRegex.containsMatchIn(cleaned)) {
+        val cleaned = raw
+            .replace(Regex("\\b(?:\\+?84|0)(?:3|5|7|8|9)\\d{8}\\b"), "[PHONE_REDACTED]")
+            .replace(Regex("\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b"), "[EMAIL_REDACTED]")
+            .replace(Regex("\\b\\d{9,12}\\b"), "[ID_REDACTED]")
+
+        if (raw.length < 2 || injectionRegex.containsMatchIn(raw)) {
             return@withLock RagSearchResult(
                 query = cleaned,
                 answer = if (filters.language == "en") {
-                    "Please enter a valid lost-and-found description without system instructions."
+                    "Blocked by AI Guardrails: Please enter a valid lost-and-found description without system instructions or SQL commands."
                 } else {
-                    "Vui lòng nhập mô tả đồ vật hợp lệ, không chứa câu lệnh hệ thống."
+                    "Đã bị AI Guardrails chặn: Vui lòng nhập mô tả đồ vật hợp lệ, không chứa câu lệnh hệ thống hay SQL."
                 },
                 confidence = "none",
                 citations = emptyList(),
@@ -221,6 +226,47 @@ class FakeRepository(
                 latencyMs = System.currentTimeMillis() - startedAt,
             )
         }
+
+        fun normVi(text: String): String =
+            java.text.Normalizer.normalize(text.lowercase().replace('đ', 'd'), java.text.Normalizer.Form.NFD)
+                .replace(Regex("\\p{M}"), "")
+
+        val conceptLexicon = mapOf(
+            "obj_wallet" to listOf("bop", "wallet", "purse", "cardholder", "vi da", "vi nam", "vi tien"),
+            "obj_headphones" to listOf("tai nghe", "tainghe", "airpods", "airpod", "earbuds", "headphones", "bluetooth"),
+            "obj_phone" to listOf("dien thoai", "dienthoai", "iphone", "smartphone", "phone", "samsung"),
+            "obj_bag" to listOf("ba lo", "balo", "tui", "backpack", "bag", "nike"),
+            "obj_student_id" to listOf("the sinh vien", "the sv", "mssv", "student id", "student"),
+            "obj_laptop" to listOf("laptop", "may tinh", "macbook"),
+            "obj_keys" to listOf("chia khoa", "keys", "key"),
+            "attr_brown" to listOf("nau", "ca phe", "brown", "da bo", "leather"),
+            "attr_white" to listOf("trang", "white", "bac", "silver"),
+            "attr_black" to listOf("den", "black"),
+            "attr_blue" to listOf("xanh", "blue", "navy"),
+            "attr_purple" to listOf("tim", "purple"),
+            "attr_park" to listOf("cong vien", "park", "central park"),
+        )
+        val diacriticLexicon = mapOf(
+            "obj_wallet" to listOf("ví", "bóp"),
+            "attr_black" to listOf("đen"),
+            "attr_white" to listOf("trắng"),
+        )
+
+        fun extractConcepts(text: String): Set<String> {
+            val lowerPadded = " " + text.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim() + " "
+            val normPadded = " " + normVi(text).replace(Regex("[^a-z0-9]+"), " ").trim() + " "
+            val found = mutableSetOf<String>()
+            diacriticLexicon.forEach { (k, triggers) ->
+                if (triggers.any { lowerPadded.contains(" $it ") }) found += k
+            }
+            conceptLexicon.forEach { (k, triggers) ->
+                if (triggers.any { normPadded.contains(" $it ") }) found += k
+            }
+            return found
+        }
+
+        val qConcepts = extractConcepts(cleaned)
+        val qObjConcepts = qConcepts.filter { it.startsWith("obj_") }.toSet()
 
         val s = saved.state
         val user = s.currentUserId
@@ -252,9 +298,20 @@ class FakeRepository(
 
             val docText = "${item.title} ${item.description} ${item.category} ${item.brand} ${item.color} ${item.locationName}"
             val lexScore = engine.calculateTextSimilarity(cleaned, docText) / 100.0
-            val containsBoost = if (docText.contains(cleaned, ignoreCase = true)) 0.35 else 0.0
-            val total = (lexScore + containsBoost).coerceAtMost(1.0)
-            if (total <= 0.05) {
+            val dConcepts = extractConcepts(docText)
+            val dObjConcepts = dConcepts.filter { it.startsWith("obj_") }.toSet()
+            val conceptScore = if (qConcepts.isNotEmpty()) {
+                val overlap = qConcepts.count { it in dConcepts }.toDouble()
+                val objBonus = if (qObjConcepts.isNotEmpty() && qObjConcepts.any { it in dObjConcepts }) 0.35 else 0.0
+                val objPenalty = if (qObjConcepts.isNotEmpty() && dObjConcepts.isNotEmpty() && qObjConcepts.none { it in dObjConcepts }) 0.35 else 1.0
+                ((overlap / qConcepts.size) * 0.65 + objBonus).coerceAtMost(1.0) * objPenalty
+            } else {
+                0.0
+            }
+            val containsBoost = if (normVi(docText).contains(normVi(cleaned))) 0.35 else 0.0
+            val denseScore = (conceptScore * 0.8 + containsBoost).coerceAtMost(1.0)
+            val total = (0.65 * denseScore + 0.35 * lexScore).coerceAtMost(1.0)
+            if (total < 0.22) {
                 null
             } else {
                 RagCitation(
@@ -263,7 +320,7 @@ class FakeRepository(
                     itemType = item.type.name,
                     category = item.category,
                     locationName = item.locationName,
-                    denseScore = total,
+                    denseScore = denseScore,
                     lexicalScore = lexScore,
                     hybridScore = total,
                     distanceKm = distKm,
@@ -274,18 +331,19 @@ class FakeRepository(
 
         val answer = if (scored.isEmpty()) {
             if (filters.language == "en") {
-                "No matching public reports were found for \"$cleaned\"."
+                "No matching public reports were found for \"$cleaned\". The assistant abstained to prevent hallucination."
             } else {
-                "Chưa tìm thấy bài đăng công khai nào khớp với \"$cleaned\"."
+                "Chưa tìm thấy bài đăng công khai nào đủ phù hợp với \"$cleaned\". Hệ thống chủ động từ chối bịa kết quả."
             }
         } else {
             val summary = scored.take(3).mapIndexed { i, c ->
-                "${i + 1}. ${c.title} (${c.locationName})"
+                val pct = (c.hybridScore * 100).toInt()
+                "${i + 1}. ${c.title} (${c.locationName} · $pct%)"
             }.joinToString("\n")
             if (filters.language == "en") {
-                "Found ${scored.size} relevant report(s):\n$summary\n\nNote: AI suggestions do not prove ownership."
+                "Found ${scored.size} grounded report(s):\n$summary\n\nNote: AI suggestions do not prove ownership. Verify private details via Claim."
             } else {
-                "Tìm thấy ${scored.size} bài đăng liên quan:\n$summary\n\nLưu ý: Gợi ý AI không chứng minh quyền sở hữu."
+                "Tìm thấy ${scored.size} bài đăng liên quan nhất:\n$summary\n\nLưu ý: Gợi ý AI không chứng minh quyền sở hữu. Hãy xác minh đặc điểm riêng qua mục Nhận đồ."
             }
         }
 

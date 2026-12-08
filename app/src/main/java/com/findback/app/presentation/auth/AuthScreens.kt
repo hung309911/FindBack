@@ -51,12 +51,23 @@ import com.findback.app.presentation.AppViewModel
 }
 @Composable fun LoginScreen(vm: AppViewModel, register: Boolean, onRegister: () -> Unit, onLogin: () -> Unit, onGoogle: () -> Unit, onLegal: (String) -> Unit) {
     val busy by vm.busy.collectAsState()
-    LoginContent(register, busy, onRegister, onLogin, onGoogle, onLegal,
-    onSubmit = { name, email, password -> vm.action { if (register)vm.repository.register(name, email, password) else vm.repository.login(email, password) } },
-    onForgot = {email -> vm.action { vm.repository.forgotPassword(email);vm.message("If an account exists, a reset email has been sent.") }},
-    onError = vm::message, isDemo = vm.repository.isDemo, googleEnabled = false, passwordResetEnabled = false)
+    LoginContent(
+        register = register,
+        busy = busy,
+        onRegister = onRegister,
+        onLogin = onLogin,
+        onGoogle = onGoogle,
+        onLegal = onLegal,
+        onSubmit = { name, email, password -> vm.action { if (register) vm.repository.register(name, email, password) else vm.repository.login(email, password) } },
+        onForgot = { email -> vm.action { vm.repository.forgotPassword(email); vm.message("If an account exists, a reset email has been sent.") } },
+        onError = vm::message,
+        isDemo = vm.repository.isDemo,
+        onDemo = { vm.action { vm.repository.switchDemoUser("hung") } },
+        googleEnabled = false,
+        passwordResetEnabled = false,
+    )
 }
-@Composable fun LoginContent(register: Boolean = false, busy: Boolean = false, onRegister: () -> Unit = {}, onLogin: () -> Unit = {}, onGoogle: () -> Unit = {}, onLegal: (String) -> Unit = {}, onSubmit: (String, String, String) -> Unit = {_, _, _ -> }, onForgot: (String) -> Unit = {}, onError: (String) -> Unit = {}, isDemo: Boolean = false, googleEnabled: Boolean = false, passwordResetEnabled: Boolean = false) {
+@Composable fun LoginContent(register: Boolean = false, busy: Boolean = false, onRegister: () -> Unit = {}, onLogin: () -> Unit = {}, onGoogle: () -> Unit = {}, onLegal: (String) -> Unit = {}, onSubmit: (String, String, String) -> Unit = { _, _, _ -> }, onForgot: (String) -> Unit = {}, onError: (String) -> Unit = {}, isDemo: Boolean = false, onDemo: () -> Unit = {}, googleEnabled: Boolean = false, passwordResetEnabled: Boolean = false) {
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -90,6 +101,9 @@ import com.findback.app.presentation.AppViewModel
         PrimaryButton(if (busy)tr("Please wait…", "Vui lòng đợi…") else if (register)tr("Create account", "Tạo tài khoản") else tr("Sign in", "Đăng nhập"), enabled = !busy) {
             val error = if (register)Validation.registration(name, email, password, confirm, terms) else Validation.login(email, password)
             if (error != null)onError(error) else onSubmit(name, email, password)
+        }
+        if (isDemo) {
+            SecondaryButton(tr("Explore demo", "Trải nghiệm ngay (Chế độ Demo)"), enabled = !busy, onClick = onDemo)
         }
         if (googleEnabled) {
             Row(verticalAlignment = Alignment.CenterVertically) { HorizontalDivider(Modifier.weight(1f))
