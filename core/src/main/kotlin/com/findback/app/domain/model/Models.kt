@@ -94,10 +94,10 @@ data class MatchBreakdown(
     val brand: Int? = null,
     val color: Int? = null,
     val text: Int = 0,
-    val semantic: Int? = null,
     val location: Int = 0,
     val time: Int = 0,
     val image: Int? = null,
+    val semantic: Int? = null,
 )
 
 data class ItemMatch(
